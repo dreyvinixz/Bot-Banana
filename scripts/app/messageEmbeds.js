@@ -8,53 +8,59 @@ function buildHelpEmbed() {
     .addFields(
       { name: '📈 Nível & XP (Progressão)', value: [
         '`!xp` / `!nivel` `[@user]` - ⚡ Veja seu cartão de nível, XP e progresso visual.',
-        '`!rankxp` / `!topxp` - 🏆 Mostra o Hall da Fama com os membros de maior nível!'
+        '`!xprank` - 🏆 Mostra o Hall da Fama com os membros de maior nível.',
+        '`!perfil [@user]` - 🪪 Veja seu perfil completo ou o de outra pessoa.',
+        '`!classes` - 🎭 Escolha sua classe e confira o bônus.',
+        '`!começar` - 🧭 Veja os primeiros passos para começar.'
       ].join('\n') },
       { name: '💰 Economia, Mercado & Forja', value: [
-        '`!daily` / `!diario` - 🎁 Gire a roleta diária para prêmios!',
-        '`!saldo` - 💵 Verifica quanto dinheiro virtual você tem.',
-        '`!rank` - 🏆 Mostra os mais ricos do servidor.',
-        '`!doar <@user> <valor>` - 💸 Transfere Nanacoins simples.',
-        '`!loja` - 🏪 Loja Oficial com **Proteção Parrudo**, **estoque virtual** e **Lootboxes**.',
-        '`!menu` / `!hub` / `!painel` - 🍌 **Painel Central** com botões interativos para todas as áreas!'
+        '`!daily` / `!diario` - 🎁 Receba sua recompensa diária.',
+        '`!saldo` - 💵 Consulte seu saldo.',
+        '`!rank` / `!top` - 🏆 Veja os maiores saldos.',
+        '`!doar <@user> <valor>` - 💸 Transfira Nanacoins.',
+        '`!bolsa` - 📈 Negocie itens na bolsa.',
+        '`!loja` - 🏪 Loja, proteções e melhorias.',
+        '`!inv` / `!inventario` - 🎒 Consulte seus itens e equipamentos.',
+        '`!armas` - ⚒️ Abra a forja de armas.',
+        '`!equipar` `<arma>` - 🗡️ Equipe uma arma do inventário.',
+        '`!menu` - 🍌 Abra o painel central.'
       ].join('\n') },
       { name: '⚔️ Crime & Duelo', value: [
         '`!roubar <@user>` - 🥷 Tenta furtar Nanacoins de alguém.',
         '`!parrudo <horas>h` - 🛡️ Imunidade a roubos (também comprável na `!loja`).',
         '`!timeout` - 🚓 Verifica tempo de prisão.',
-        '`!fianca [@user]` - 💸 Paga fiança para sair ou soltar amigo.',
-        '`!beijarmuro` - 💋 Beija o muro e testa sua sorte.'
+        '`!fianca [@user]` - 💸 Pague fiança ou solte alguém.',
+        '`!beijarmuro` / `!bejarmuro` - 💋 Beija o muro e testa sua sorte.'
       ].join('\n') },
       { name: '🎮 Games, Boss & RPG', value: [
-        '`!games` - 🎰 Hub central de jogos: Forca, Trivia/RPG e Duelo!'
+        '`!games` - 🎮 Escolha entre Duels e Multiplayer.',
+        '`!fliperama` / `!lootbox` - 🎁 Jogue no fliperama e abra caixas.'
       ].join('\n') },
       { name: '🧠 IA & Utilidades', value: [
-        '`!img <prompt>` - 🖼️ Gera imagem realista pelo Forge.',
-        '`!anime <prompt>` - 🌸 Gera imagem em estilo anime pelo Forge.',
-        '`!reels` - 🎬 Abre o painel para reel aleatório, link manual ou apagar o último reel do painel.',
-        '`!f <texto>` - 🔊 Fala no canal de voz onde você está.',
-        '`!clear [cmd] <num>` - 🧹 Apaga mensagens do bot ou comandos de usuários.'
+        '`!img <prompt>` - 🖼️ Gera uma imagem realista.',
+        '`!anime <prompt>` - 🌸 Gera imagem em estilo anime.',
+        '`!reels` / `!reel` - 🎬 Abra os reels.',
+        '`!f <texto>` - 🔊 Fala no seu canal de voz.',
+        '`!clear [cmd|cmds] [quantidade]` - 🧹 Apaga mensagens recentes.',
+        '`!help` / `!ajuda` - 📖 Mostra esta lista.',
+        '`!news` - ✨ Mostra as novidades do bot.'
       ].join('\n') }
     )
-    .setFooter({ text: 'Dica: Eu também respondo se você me mencionar ou me chamar pelo nome no chat livre!' });
+    .setFooter({ text: 'Comandos disponíveis no canal do bot. Use !help para consultar esta lista.' });
 }
 
-function buildNewEmbed() {
+function buildNewsEmbed() {
   return new EmbedBuilder()
-    .setColor('#00FF00')
-    .setTitle('🌟 ATUALIZAÇÃO: PAINÉIS, FORJA & REELS 🌟')
-    .setDescription('O BotTTs ganhou atalhos mais práticos para reduzir spam de comando e deixar os fluxos importantes em interface.')
+    .setColor('#F4B400')
+    .setTitle('🍌 Novidades do Bot Banana')
+    .setDescription('Confira o que há de novo e por onde começar:')
     .addFields(
-      { name: '🎬 Painel de Reels', value: 'Use `!reels` para abrir uma interface com **Reel Aleatório** pelo banco, envio por **link do Instagram** e botão para **apagar o último reel** enviado pelo painel no chat.' },
-      { name: '⚙️ Atalho de Armas', value: '`!armas` agora abre direto a UI de **Craftar Arma** da Forja, a mesma que existe dentro do `!inv`.' },
-      { name: '📈 Bolsa de Valores & Loja Viva', value: 'Esqueça os preços fixos! A `!loja` agora possui **Estoque Virtual** que limita a demanda e oscila o preço. Use a `!bolsa` para vender seus itens a preços personalizados para a comunidade, lucrando com a especulação!' },
-      { name: '⚒️ A Grande Forja e Crafting', value: 'Entre no seu `!inv` e visite a **Forja**. Você pode usar os materiais coletados (Pó Cósmico, Sucata, etc.) para **Reparar** armas, **Fortificar** atributos, ativar **Buffs** temporários ou até **Criar Armas** novas do zero! Cansado da habilidade de uma arma Lendária? Use o **Reroll**!' },
-      { name: '⚔️ Raids entre Servidores', value: 'Use `!raid` para engajar em **guerras econômicas interservidores**. Reúna seus aliados, compre *Estandartes de Guerra* ou *Escudos do Servidor* e invada a economia de outra comunidade para roubar até 8% dos seus fundos!' },
-      { name: '🐉 Bosses dropam Materiais', value: 'Derrotar o World Boss e o Mini Boss não te dá mais apenas dinheiro: eles agora dropam **Materiais de Forja e Núcleos Lendários**. Caçá-los se tornou essencial para quem quer fortificar as melhores armas.' },
-      { name: '🎒 Empilhamento de Itens', value: 'Consumíveis e Materiais agora são perfeitamente empilháveis no seu inventário, permitindo estocar recursos massivos e vender lotes completos na Bolsa.' }
+      { name: '🧭 Chegou agora?', value: 'Use `!começar` para ver um guia rápido com os primeiros passos.' },
+      { name: '🎭 Classes', value: 'Escolha uma classe com `!classes`. Cada classe oferece bônus próprios; veja seu perfil com `!perfil`.' },
+      { name: '📈 Progresso', value: 'Acompanhe seu nível com `!xp` e confira o ranking usando `!xprank`.' },
+      { name: '🎮 Jogos e economia', value: 'Abra os jogos com `!games`, resgate sua recompensa com `!daily` e explore itens com `!inv`, `!loja` e `!bolsa`.' }
     )
-    .setImage('https://media.tenor.com/XqT7hS_m4_kAAAAC/hype-train.gif')
-    .setFooter({ text: 'Bem-vindos a nova era da Economia! Usem !help para ver os comandos.' });
+    .setFooter({ text: 'Use !help para consultar todos os comandos.' });
 }
 
-module.exports = { buildHelpEmbed, buildNewEmbed };
+module.exports = { buildHelpEmbed, buildNewsEmbed };

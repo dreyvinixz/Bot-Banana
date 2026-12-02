@@ -1,4 +1,55 @@
 const config = require("../core/config");
+const path = require("path");
+const { EmbedBuilder } = require("discord.js");
+const { readJsonFile, writeJsonFileSync } = require("../core/storage");
+
+const ONBOARDING_PATH = path.join(config.paths.data, "onboarding.json");
+const onboardedUsers = readJsonFile(ONBOARDING_PATH, {});
+const pendingOnboarding = new Set();
+
+function buildOnboardingEmbed(userId = null) {
+  return new EmbedBuilder()
+    .setColor("#F4B400")
+    .setTitle("🍌 Primeiros passos")
+    .setDescription(`${userId ? `<@${userId}>, seja bem-vindo(a)!\n\n` : ""}Não sabe por onde começar? Faça isso nesta ordem:`)
+    .addFields(
+      { name: "1 · Escolha seu estilo", value: "Use `!classes` para conhecer e escolher uma classe. Cada uma tem bônus próprios.", inline: false },
+      { name: "2 · Pegue a recompensa do dia", value: "Use `!daily` para receber Nanacoins uma vez por dia.", inline: false },
+      { name: "3 · Experimente os jogos", value: "Use `!games` e escolha Duels ou Multiplayer. Leia as instruções de cada jogo antes de apostar.", inline: false },
+      { name: "4 · Acompanhe seu progresso", value: "Converse para ganhar XP. Veja sua evolução com `!xp` ou abra o perfil completo com `!perfil`.", inline: false },
+      { name: "Depois, explore", value: "Consulte seu dinheiro com `!saldo`, veja itens com `!inv` e melhorias na `!loja`. `!menu` e `!help` ajudam a encontrar outros comandos.", inline: false }
+    )
+    .setFooter({ text: "Você pode consultar este guia novamente com !começar." });
+}
+
+async function sendFirstTimeOnboarding(channel, userId, guildId) {
+  const key = `${guildId}:${userId}`;
+  if (onboardedUsers[key] || pendingOnboarding.has(key)) return false;
+
+  pendingOnboarding.add(key);
+  try {
+    await channel.send({
+      embeds: [buildOnboardingEmbed(userId)],
+      allowedMentions: { users: [userId] }
+    });
+    onboardedUsers[key] = Date.now();
+    writeJsonFileSync(ONBOARDING_PATH, onboardedUsers);
+    return true;
+  } catch (err) {
+    console.error(`Falha ao enviar onboarding para ${userId}:`, err.message || err);
+    return false;
+  } finally {
+    pendingOnboarding.delete(key);
+  }
+}
+
+async function handleFirstMessageOnboarding(message) {
+  const channelId = process.env.BOT_ALLOWED_CHANNEL_ID;
+  const restrictedGuildId = process.env.BOT_RESTRICTED_GUILD_ID;
+  if (!channelId || message.channelId !== channelId) return false;
+  if (restrictedGuildId && message.guildId !== restrictedGuildId) return false;
+  return sendFirstTimeOnboarding(message.channel, message.author.id, message.guildId);
+}
 
 function getChannel(client, channelId) {
   if (!client || !channelId) return null;
@@ -51,6 +102,14 @@ async function handleMemberJoin(member) {
   const client = member.client;
   const userId = member.id;
 
+  const onboardingChannelId = process.env.BOT_ALLOWED_CHANNEL_ID;
+  if (onboardingChannelId) {
+    const channel = member.guild?.channels?.cache?.get(onboardingChannelId)
+      || await member.guild?.channels?.fetch(onboardingChannelId).catch(() => null);
+    if (channel && typeof channel.send === "function") await sendFirstTimeOnboarding(channel, userId, member.guild.id);
+    return;
+  }
+
   const msgPrincipal = buildWelcomePrincipalMessage(userId);
   const msgGuia = buildWelcomeGuiaMessage(userId);
 
@@ -59,6 +118,10 @@ async function handleMemberJoin(member) {
 
   await sendWelcomeToChannel(client, principalChannelId, msgPrincipal);
   await sendWelcomeToChannel(client, guiaChannelId, msgGuia);
+}
+
+async function handleOnboardingCommand(message) {
+  return message.reply({ embeds: [buildOnboardingEmbed(message.author?.id || message.user?.id)] });
 }
 
 async function handleWelcomeTestCommand(message) {
@@ -92,5 +155,8 @@ module.exports = {
   buildWelcomePrincipalMessage,
   buildWelcomeGuiaMessage,
   handleMemberJoin,
+  buildOnboardingEmbed,
+  handleFirstMessageOnboarding,
+  handleOnboardingCommand,
   handleWelcomeTestCommand
 };

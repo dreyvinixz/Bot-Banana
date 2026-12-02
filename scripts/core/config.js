@@ -127,6 +127,8 @@ const config = {
   VIDEO_CHANNEL_IDS: getEnvList("VIDEO_CHANNEL_IDS"),
 
   EDGE_TTS_VOICE: getEnvString("EDGE_TTS_VOICE", "pt-BR-AntonioNeural"),
+  EDGE_TTS_PITCH: getEnvString("EDGE_TTS_PITCH", ""),
+  EDGE_TTS_RATE: getEnvString("EDGE_TTS_RATE", ""),
   GOOGLE_TTS_LANGUAGE_CODE: getEnvString("GOOGLE_TTS_LANGUAGE_CODE", "pt-BR"),
   GOOGLE_TTS_VOICE: getEnvString("GOOGLE_TTS_VOICE", "pt-BR-Wavenet-A"),
   VOICE_IDLE_TIMEOUT_MS: getEnvNumber("VOICE_IDLE_TIMEOUT_MS", 300_000),

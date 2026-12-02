@@ -25,7 +25,7 @@ async function resolveUserFromMessage(message, query) {
   const targetQuery = normalizeQuery(query);
   if (!targetQuery) return null;
 
-  const mentionId = getMentionId(query);
+  const mentionId = getMentionId(query) || normalizeQuery(query).match(/^@?(\d{15,22})$/)?.[1] || null;
   if (mentionId) {
     return message.client.users.fetch(mentionId).catch(() => null);
   }
@@ -55,7 +55,7 @@ async function resolveUserFromInteraction(interaction, query) {
   const targetQuery = normalizeQuery(query);
   if (!targetQuery) return null;
 
-  const mentionId = getMentionId(query);
+  const mentionId = getMentionId(query) || targetQuery.match(/^@?(\d{15,22})$/)?.[1] || null;
   if (mentionId) {
     const member = await interaction.guild?.members.fetch(mentionId).catch(() => null);
     return member ? member.user : interaction.client.users.fetch(mentionId).catch(() => null);

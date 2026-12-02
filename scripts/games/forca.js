@@ -1,6 +1,7 @@
-const { AttachmentBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags } = require("discord.js");
+const { ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags } = require("discord.js");
 const config = require("../core/config");
-const { assertForgeReady } = require("../core/services");
+const { generateGameImage } = require("../ai/comfyGames");
+const { recordGameVictory } = require("./gameRewards");
 const { getCoins, addCoins, removeCoins } = require("../economy/economy");
 const { getGameMultiplier } = require("../economy/boosts");
 const { buttonRows } = require("../core/ui");
@@ -243,53 +244,31 @@ async function startForcaRound(channelId, channel, temaEscolhido, maxRounds, cur
   };
 
   forcaGames.set(channelId, gameState);
-  resetForcaTimer(channelId, channel);
+  const loading = await channel.send('🎨 Preparando a dica visual da Forca...').catch(() => null);
 
   // Gerar imagem e começar o jogo
   const promptDesc = getImagePrompt(word, temaEscolhido);
   const forcaNegative = config.FORGE_REALISTIC_NEGATIVE_PROMPT + ", woman, girl, man, boy, face, portrait, person, human face, selfie, headshot, asian, korean, japanese, close-up face";
 
-  const payload = {
-    prompt: promptDesc,
-    negative_prompt: forcaNegative,
-    steps: config.static.app.forca.image.steps,
-    cfg_scale: config.static.app.forca.image.cfgScale,
-    width: config.static.app.forca.image.width,
-    height: config.static.app.forca.image.height,
-    override_settings: {
-      sd_model_checkpoint: config.FORGE_REALISTIC_MODEL
-    },
-    sampler_name: config.FORGE_SAMPLER,
-    batch_size: 1
-  };
-
   try {
-    await assertForgeReady();
-    const response = await fetch(`${config.FORGE_HOST}/sdapi/v1/txt2img`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload)
-    });
-
-    if (!response.ok) {
-      throw new Error(`Status ${response.status}`);
-    }
-
-    const data = await response.json();
-    const imageBase64 = data.images[0];
-    const buffer = Buffer.from(imageBase64, "base64");
-    const attachment = new AttachmentBuilder(buffer, { name: "dica_forca.png" });
+    const attachment = await generateGameImage(promptDesc, { negative: forcaNegative, name: "dica_forca.png" });
+    if (forcaGames.get(channelId) !== gameState) return;
 
     const mainMsg = await channel.send({
       content: getForcaEmbedText(gameState),
       files: [attachment]
     });
     gameState.mainMessage = mainMsg;
+    resetForcaTimer(channelId, channel);
 
   } catch (err) {
-    console.error("Erro no forge forca:", err);
+    console.error("Erro ao gerar imagem da forca:", err.message);
+    if (forcaGames.get(channelId) !== gameState) return;
     const mainMsg = await channel.send(`⚠️ Não consegui gerar a imagem da dica (${err.message}), mas o jogo continua!\n\n${getForcaEmbedText(gameState)}`);
     gameState.mainMessage = mainMsg;
+    resetForcaTimer(channelId, channel);
+  } finally {
+    await loading?.delete().catch(() => null);
   }
 }
 
@@ -333,6 +312,7 @@ function checkForcaGuess(message) {
       const mult = getGameMultiplier(message.author.id);
       const reward = config.static.app.forca.letterWinReward * mult;
       addCoins(message.author.id, reward);
+      recordGameVictory(message.author.id, message.guild);
       const multMsg = mult > 1 ? ` *(x${mult} Boost!)*` : "";
       gameState.mainMessage.edit(`🎉 **VITÓRIA!** O jogador ${message.author.username} adivinhou a última letra e ganhou **${reward} Nanacoins 🪙**${multMsg}!\nA palavra era **${gameState.word}**!\n\n${getForcaEmbedText(gameState)}`).catch(() => null);
 
@@ -369,6 +349,7 @@ function checkForcaGuess(message) {
       const mult = getGameMultiplier(message.author.id);
       const reward = config.static.app.forca.wordReward * mult;
       addCoins(message.author.id, reward); // Recompensa Épica
+      recordGameVictory(message.author.id, message.guild);
       const multMsg = mult > 1 ? ` *(x${mult} Boost!)*` : "";
       gameState.mainMessage.edit(`🎉 **VITÓRIA ÉPICA!** O jogador ${message.author.username} adivinhou a palavra inteira de uma vez e ganhou **${reward} Nanacoins 🪙**${multMsg}!\nA palavra era **${gameState.word}**!\n\n${getForcaEmbedText(gameState)}`).catch(() => null);
 

@@ -163,8 +163,9 @@ function craftWeapon(userId, targetWeaponId) {
   }
 
   const { getCoins, removeCoins } = require("./economy");
-  if (getCoins(userId) < craftingConfig.cost) {
-    return { ok: false, reason: `Você precisa de **${craftingConfig.cost} Nanacoins** para craftar esta arma.` };
+  const craftCost = Math.ceil(craftingConfig.cost * (require("../features/classes").getClass(userId) === "ferreiro" ? 0.95 : 1));
+  if (getCoins(userId) < craftCost) {
+    return { ok: false, reason: `Você precisa de **${craftCost} Nanacoins** para craftar esta arma.` };
   }
 
   for (const mat of craftingConfig.materials) {
@@ -174,7 +175,7 @@ function craftWeapon(userId, targetWeaponId) {
   }
 
   // Remove moedas e materiais
-  removeCoins(userId, craftingConfig.cost);
+  removeCoins(userId, craftCost);
   for (const mat of craftingConfig.materials) {
     removeItem(userId, mat.materialId, mat.amount);
   }
@@ -189,7 +190,7 @@ function craftWeapon(userId, targetWeaponId) {
   recordLedgerEvent("craft_weapon", {
     userId,
     weaponId: targetWeaponId,
-    cost: craftingConfig.cost,
+    cost: craftCost,
     materials: craftingConfig.materials
   });
 
@@ -212,11 +213,12 @@ function getCraftStatus(userId, weaponId) {
       enough: owned >= mat.amount
     };
   });
-  const hasCoins = coins >= recipe.cost;
+  const effectiveCost = Math.ceil(recipe.cost * (require("../features/classes").getClass(userId) === "ferreiro" ? 0.95 : 1));
+  const hasCoins = coins >= effectiveCost;
   const hasMaterials = materials.every((mat) => mat.enough);
 
   return {
-    recipe,
+    recipe: { ...recipe, cost: effectiveCost },
     weaponDef,
     coins,
     materials,
@@ -346,18 +348,18 @@ async function handleForgeInteraction(interaction) {
   if (customId === "open_forge_menu" || customId === "forge_home") {
     const embed = new EmbedBuilder()
       .setColor("#E67E22")
-      .setTitle("⚒️ Forja Principal")
-      .setDescription("Bem-vindo à forja! O que você deseja fazer?");
+      .setTitle("⚒️ Forja Nanacoin")
+      .setDescription("Prepare seu arsenal: repare armas, fortaleça atributos, crie equipamentos ou ajuste habilidades lendárias.");
 
     const row = new ActionRowBuilder().addComponents(
-      new ButtonBuilder().setCustomId("forge_menu_repair").setLabel("Reparar Arma").setStyle(ButtonStyle.Primary).setEmoji("⚒️"),
-      new ButtonBuilder().setCustomId("forge_menu_fortify").setLabel("Fortificar Arma").setStyle(ButtonStyle.Success).setEmoji("🔼")
+      new ButtonBuilder().setCustomId("forge_menu_repair").setLabel("Reparar").setStyle(ButtonStyle.Primary).setEmoji("⚒️"),
+      new ButtonBuilder().setCustomId("forge_menu_fortify").setLabel("Fortificar").setStyle(ButtonStyle.Success).setEmoji("🔼")
     );
     
     const row2 = new ActionRowBuilder().addComponents(
-      new ButtonBuilder().setCustomId("forge_menu_craft").setLabel("Craftar Arma").setStyle(ButtonStyle.Secondary).setEmoji("⚙️"),
-      new ButtonBuilder().setCustomId("forge_menu_buff").setLabel("Buff de Combate").setStyle(ButtonStyle.Danger).setEmoji("🔥"),
-      new ButtonBuilder().setCustomId("forge_menu_reroll").setLabel("Reroll Lendário").setStyle(ButtonStyle.Secondary).setEmoji("🌀")
+      new ButtonBuilder().setCustomId("forge_menu_craft").setLabel("Criar arma").setStyle(ButtonStyle.Secondary).setEmoji("⚙️"),
+      new ButtonBuilder().setCustomId("forge_menu_buff").setLabel("Buff de combate").setStyle(ButtonStyle.Danger).setEmoji("🔥"),
+      new ButtonBuilder().setCustomId("forge_menu_reroll").setLabel("Habilidade lendária").setStyle(ButtonStyle.Secondary).setEmoji("🌀")
     );
 
     const row3 = new ActionRowBuilder().addComponents(

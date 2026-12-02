@@ -32,13 +32,14 @@
     "@discordjs/voice": "^0.19.0",
     "@google-cloud/text-to-speech": "^6.2.0",
     "@snazzah/davey": "^0.1.6",
+    "chess.js": "^1.4.0",
     "discord.js": "^14.27.0",
     "dotenv": "^17.2.1",
     "elevenlabs": "^1.59.0",
     "ffmpeg-static": "^5.2.0",
     "instagram-url-direct": "^2.0.7",
     "libsodium-wrappers": "^0.7.15",
-    "msedge-tts": "^2.0.5",
+    "msedge-tts": "2.1.1",
     "openai": "^5.12.2",
     "opusscript": "^0.0.8"
   }

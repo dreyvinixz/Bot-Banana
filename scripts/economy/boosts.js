@@ -113,10 +113,10 @@ cleanupInterval.unref?.();
 function shopButtons(ownerId) {
   return [
     new ActionRowBuilder().addComponents(
-      new ButtonBuilder().setCustomId(`shop_cat_boosts_${ownerId}`).setLabel("🚀 Boosts").setStyle(ButtonStyle.Success),
-      new ButtonBuilder().setCustomId(`shop_cat_items_${ownerId}`).setLabel("🎒 Itens").setStyle(ButtonStyle.Primary),
-      new ButtonBuilder().setCustomId(`shop_cat_lootbox_${ownerId}`).setLabel("📦 Lootboxes").setStyle(ButtonStyle.Secondary),
-      new ButtonBuilder().setCustomId(`shop_cat_market_${ownerId}`).setLabel("📈 Bolsa de Valores").setStyle(ButtonStyle.Danger)
+      new ButtonBuilder().setCustomId(`shop_cat_boosts_${ownerId}`).setLabel("Boosts").setEmoji("🚀").setStyle(ButtonStyle.Success),
+      new ButtonBuilder().setCustomId(`shop_cat_items_${ownerId}`).setLabel("Itens").setEmoji("🎒").setStyle(ButtonStyle.Primary),
+      new ButtonBuilder().setCustomId(`shop_cat_materials_${ownerId}`).setLabel("Materiais").setEmoji("⚒️").setStyle(ButtonStyle.Secondary),
+      new ButtonBuilder().setCustomId(`shop_cat_market_${ownerId}`).setLabel("Bolsa").setEmoji("📈").setStyle(ButtonStyle.Danger)
     )
   ];
 }
@@ -125,7 +125,8 @@ function boostOptions(category) {
   return BOOST_MENU_ORDER
     .filter((key) => {
       const item = BOOST_PRICES[key];
-      if (category === "items") return ["item", "freeItem", "spawnBoss", "spawnMiniBoss", "material"].includes(item.type);
+      if (category === "materials") return item.type === "material";
+      if (category === "items") return ["item", "freeItem", "spawnBoss", "spawnMiniBoss"].includes(item.type);
       if (category === "boosts") return !["item", "freeItem", "spawnBoss", "spawnMiniBoss", "material"].includes(item.type);
       return true;
     })
@@ -143,7 +144,7 @@ function boostOptions(category) {
 
       return {
         label: item.menuLabel || item.label,
-        description: `${formatCoins(dynPrice)} NC${stockIndicator} - ${item.description}`.slice(0, 100),
+        description: `🪙 ${formatCoins(dynPrice)}${stockIndicator ? ` ·${stockIndicator}` : ""} | ${(item.description || "").replace(/\s*-\s*[\d.,]+\s*k?\s*(?:nanacoins?)?\s*$/i, "")}`.slice(0, 100),
         value: key,
         emoji: item.emoji
       };
@@ -162,9 +163,20 @@ function buildBoostSelect(ownerId, category = "all") {
 
 // Handler do comando !boost
 async function handleBoostCommand(message) {
+  const { EmbedBuilder } = require("discord.js");
+  const embed = new EmbedBuilder()
+    .setColor("#F4B400")
+    .setTitle("🍌 Loja Nanacoin")
+    .setDescription("Escolha uma categoria para explorar as opções disponíveis.")
+    .addFields({
+      name: "⚒️ Armas",
+      value: "Armas são obtidas pela Forja, por drops ou comprando de outros jogadores na `!bolsa`.",
+      inline: false
+    })
+    .setFooter({ text: "Selecione uma categoria abaixo para continuar." });
   const payload = {
-    content: "🏪 **MERCADO NANACOIN**\nEscolha uma categoria. Armas agora só vêm de **craft na Forja**, **drops** ou compra de outros jogadores na `!bolsa`.",
-    embeds: [],
+    content: "",
+    embeds: [embed],
     components: shopButtons(message.author?.id || message.user?.id)
   };
   
@@ -190,24 +202,18 @@ async function showShopCategory(interaction, category) {
     return handleMarketCommand({ user: interaction.user, update: (payload) => interaction.update(payload) });
   }
 
-  if (category === "lootbox") {
-    const { handleFliperamaCommand } = require("./fliperama");
-    return handleFliperamaCommand({
-      author: interaction.user,
-      user: interaction.user,
-      update: (payload) => interaction.update(payload)
-    });
-  }
-
   const { EmbedBuilder } = require("discord.js");
 
   const isItems = category === "items";
+  const isMaterials = category === "materials";
   const embed = new EmbedBuilder()
-    .setColor(isItems ? "#3B82F6" : "#8B5CF6")
-    .setTitle(isItems ? "🎒 Suprimentos e Consumíveis" : "🚀 Mercado de Boosts")
-    .setDescription(isItems
-      ? "Itens de uso único que podem te salvar de prisões, castigos ou furar as defesas inimigas!"
-      : "Multiplique seus ganhos, aumente suas chances de roubo e compre proteções temporárias.")
+    .setColor(isMaterials ? "#F97316" : isItems ? "#3B82F6" : "#8B5CF6")
+    .setTitle(isMaterials ? "⚒️ Materiais de Forja" : isItems ? "🎒 Suprimentos e Consumíveis" : "🚀 Mercado de Boosts")
+    .setDescription(isMaterials
+      ? "Reúna recursos para reparar, fortalecer e criar armas na Forja."
+      : isItems
+        ? "Itens de uso único para escapar de problemas e superar as defesas inimigas."
+        : "Aumente seus ganhos, suas chances de roubo e compre proteções temporárias.")
     .setFooter({ text: "Selecione um item no menu abaixo para comprar." });
 
   return interaction.update({
@@ -264,7 +270,7 @@ async function handleBoostInteraction(interaction) {
   const myCoins = getCoins(userId);
   if (myCoins < dynPrice) {
     return interaction.reply({ 
-      content: `❌ Fundos insuficientes! Você precisa de **${formatCoins(dynPrice)} Nanacoins 🪙** para comprar "${boostConfig.label}". (Seu saldo: ${formatCoins(myCoins)})`, 
+      content: `❌ Saldo insuficiente para **${boostConfig.label}**.\nPreço: **🪙 ${formatCoins(dynPrice)}** · Seu saldo: **🪙 ${formatCoins(myCoins)}**`,
       flags: MessageFlags.Ephemeral 
     });
   }
@@ -324,14 +330,23 @@ async function handleBoostInteraction(interaction) {
 
   // Responde efemeramente
   await interaction.reply({ 
-    content: `✅ **SUCESSO!** Você comprou o **${boostConfig.label}** por ${formatCoins(boostConfig.cost)} Nanacoins. O efeito já está ativo!`, 
+    content: `✅ **${boostConfig.label}** comprado por **🪙 ${formatCoins(dynPrice)}**. O efeito já está ativo!`,
     flags: MessageFlags.Ephemeral 
   });
 
   // Avisa publicamente no canal
   const channel = interaction.client?.channels?.cache?.get(interaction.channelId);
   if (channel) {
-    channel.send(`🚀 **ALERTA DE BOOST!** O(A) jogador(a) **${interaction.user.username}** acaba de ativar um **${boostConfig.label}**! O mercado de Nanacoins está aquecido!`);
+    if (boostConfig.type === "parrudo") {
+      const parrudoGif = "https://media.discordapp.net/attachments/1365312105279914055/1544159403484254248/b2285a7879e7497e9bee0aa89b8681db.gif?ex=6b004d42&is=6afefbc2&hm=d986a07d6f44bed657380ac36dfb13745679d1a63133ab550e70feb4e3a70522";
+      const embed = new EmbedBuilder()
+        .setColor("#22C55E")
+        .setDescription(`🛡️ **PROTEÇÃO PARRUDO ATIVADA!** <@${userId}> está imune a roubos pelas próximas **${boostConfig.hours || 1} hora(s)**!`)
+        .setImage(parrudoGif);
+      await channel.send({ embeds: [embed], allowedMentions: { users: [userId] } }).catch(() => null);
+    } else {
+      await channel.send(`🚀 **ALERTA DE BOOST!** O(A) jogador(a) **${interaction.user.username}** acaba de ativar um **${boostConfig.label}**! O mercado de Nanacoins está aquecido!`).catch(() => null);
+    }
   }
 }
 // Função helper para dar boost diretamente (usado no Fliperama)

@@ -39,6 +39,24 @@ function start(options = {}) {
   const testMode = options.testMode === true;
   const testChannelId = config.static.app.test?.channelId;
   const client = createClient();
+  const restrictedGuildId = process.env.BOT_RESTRICTED_GUILD_ID;
+  const allowedChannelId = process.env.BOT_ALLOWED_CHANNEL_ID;
+  const isBlocked = (guildId, channelId) => Boolean(
+    restrictedGuildId && allowedChannelId && guildId === restrictedGuildId && channelId !== allowedChannelId
+  );
+  // Centraliza a proteção de mensagens automáticas e de módulos administrativos.
+  const post = client.rest.post.bind(client.rest);
+  client.rest.post = async (route, options) => {
+    const match = /^\/channels\/(\d+)\/messages$/.exec(route);
+    if (match && restrictedGuildId && allowedChannelId && match[1] !== allowedChannelId) {
+      const channel = client.channels.cache.get(match[1]) || await client.channels.fetch(match[1]).catch(() => null);
+      if (!channel) throw new Error('Não foi possível verificar o canal de destino.');
+      if (isBlocked(channel?.guildId, match[1])) {
+        throw new Error('Envio bloqueado pela restrição de canal deste servidor.');
+      }
+    }
+    return post(route, options);
+  };
   client.botTtsTestMode = testMode;
   client.botTtsTestChannelId = testChannelId;
 
@@ -74,7 +92,9 @@ function start(options = {}) {
   });
 
   client.on("messageCreate", (message) => {
+    if (isBlocked(message.guildId, message.channelId)) return;
     if (testMode && message.channelId !== testChannelId) return;
+    require("../games/partyGames").onChannelMessage(message);
     handleMessage(message).catch((err) => {
       console.error("🔥 Erro inesperado no messageCreate:", err);
     });
@@ -115,6 +135,8 @@ function start(options = {}) {
 
   client.on("interactionCreate", async (interaction) => {
     try {
+      if (await require("../features/classes").handleClassInteraction(interaction)) return;
+      if (isBlocked(interaction.guildId, interaction.channelId)) return;
       if (interaction.user && !interaction.user.bot) {
         grantXpToUser(
           interaction.user.id,

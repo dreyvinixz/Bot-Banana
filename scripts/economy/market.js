@@ -205,7 +205,7 @@ function buyOrder(buyerId, orderId) {
   if (order.sellerId === buyerId) return { ok: false, reason: "Você não pode comprar sua própria ordem." };
   if (getCoins(buyerId) < order.price) return { ok: false, reason: "Saldo insuficiente para comprar esta ordem." };
 
-  const feePercent = marketConfig.marketFeePercent || 0.05;
+  const feePercent = Math.max(0, (marketConfig.marketFeePercent || 0.05) - (require("../features/classes").getClass(order.sellerId) === "mercador" ? 0.02 : 0));
   const fee = Math.floor(order.price * feePercent);
   const sellerReceives = order.price - fee;
 
@@ -439,15 +439,15 @@ function systemSell(userId, entry) {
 function marketRows(ownerId) {
   return [
     new ActionRowBuilder().addComponents(
-      new ButtonBuilder().setCustomId(`market_home_${ownerId}`).setLabel("Mercado").setStyle(ButtonStyle.Primary),
-      new ButtonBuilder().setCustomId(`market_sell_${ownerId}`).setLabel("Vender").setStyle(ButtonStyle.Success),
-      new ButtonBuilder().setCustomId(`market_buy_${ownerId}`).setLabel("Comprar").setStyle(ButtonStyle.Secondary),
-      new ButtonBuilder().setCustomId(`market_trade_${ownerId}`).setLabel("Trade").setStyle(ButtonStyle.Secondary)
+      new ButtonBuilder().setCustomId(`market_home_${ownerId}`).setLabel("Visão geral").setEmoji("📊").setStyle(ButtonStyle.Primary),
+      new ButtonBuilder().setCustomId(`market_sell_${ownerId}`).setLabel("Vender item").setEmoji("📤").setStyle(ButtonStyle.Success),
+      new ButtonBuilder().setCustomId(`market_buy_${ownerId}`).setLabel("Comprar").setEmoji("🛒").setStyle(ButtonStyle.Secondary),
+      new ButtonBuilder().setCustomId(`market_trade_${ownerId}`).setLabel("Propor troca").setEmoji("🤝").setStyle(ButtonStyle.Secondary)
     ),
     new ActionRowBuilder().addComponents(
-      new ButtonBuilder().setCustomId(`market_history_${ownerId}`).setLabel("Historico").setStyle(ButtonStyle.Secondary),
-      new ButtonBuilder().setCustomId(`market_myorders_${ownerId}`).setLabel("Minhas Ordens").setStyle(ButtonStyle.Primary),
-      new ButtonBuilder().setCustomId(`market_shop_${ownerId}`).setLabel("Voltar p/ Loja").setStyle(ButtonStyle.Danger)
+      new ButtonBuilder().setCustomId(`market_history_${ownerId}`).setLabel("Vendas recentes").setEmoji("🧾").setStyle(ButtonStyle.Secondary),
+      new ButtonBuilder().setCustomId(`market_myorders_${ownerId}`).setLabel("Minhas ofertas").setEmoji("📦").setStyle(ButtonStyle.Primary),
+      new ButtonBuilder().setCustomId(`market_shop_${ownerId}`).setLabel("Abrir loja").setEmoji("🏪").setStyle(ButtonStyle.Danger)
     )
   ];
 }
@@ -468,20 +468,27 @@ function simpleOwner(customId) {
 async function handleMarketCommand(message) {
   const orders = getActiveOrders();
   const ownerId = message.author?.id || message.user?.id;
-  
-  let embed;
-  if (orders.length === 0) {
-    embed = new EmbedBuilder()
-      .setColor("#38BDF8")
-      .setTitle("📈 Bolsa de Valores")
-      .setDescription("📭 Nenhuma ordem ativa na Bolsa no momento.");
-  } else {
-    const lines = orders.slice(0, 30).map((order) => `\`${order.id}\` — **${describeEntry(order.entry)}**\n💰 Valor: **${formatCoins(order.price)} NC** | 👤 Vendedor: <@${order.sellerId}>`);
-    embed = new EmbedBuilder()
-      .setColor("#FBBF24")
-      .setTitle("📋 Murais de Anúncios da Bolsa")
-      .setDescription(lines.join("\n\n"));
-  }
+  const myOrders = orders.filter((order) => order.sellerId === ownerId).length;
+  const featured = orders.slice(0, 5).map((order, index) =>
+    `**${index + 1}. ${describeEntry(order.entry)}**\n└ ${formatCoins(order.price)} NC  ·  vendedor <@${order.sellerId}>`
+  );
+  const recentSales = db.history.slice(-3).reverse();
+  const recentText = recentSales.length
+    ? recentSales.map((sale) => `${describeEntry(sale.entry)} · ${formatCoins(sale.price)} NC`).join("\n")
+    : "Ainda não há vendas registradas.";
+  const embed = new EmbedBuilder()
+    .setColor("#F4B400")
+    .setTitle("🍌 Bolsa Nanacoin")
+    .setDescription("Compre, venda ou troque itens e armas com a comunidade. Escolha uma ação abaixo para começar.")
+    .addFields(
+      { name: "🛍️ Ofertas ativas", value: `**${orders.length}**`, inline: true },
+      { name: "📦 Suas ofertas", value: `**${myOrders}**`, inline: true },
+      { name: "📉 Taxa da bolsa", value: `**${Math.round((marketConfig.marketFeePercent || 0.05) * 100)}%**`, inline: true },
+      { name: "🔥 Em destaque", value: featured.join("\n\n") || "📭 Sem ofertas no momento. Seja o primeiro a anunciar!", inline: false },
+      { name: "🧾 Últimas vendas", value: recentText, inline: false }
+    )
+    .setFooter({ text: "As ofertas expiram após 24 horas. Confira o preço antes de anunciar." })
+    .setTimestamp();
   
   if (message.reply) {
     return message.reply({ embeds: [embed], components: marketRows(ownerId) });

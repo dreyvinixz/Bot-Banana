@@ -204,6 +204,7 @@ async function grantXpToUser(userId, member, guild, replyFn) {
   }
 
   let xpGained = Math.floor(Math.random() * 11) + 15; // 15 a 25 XP
+  if (require("./classes").getClass(userId) === "aventureiro") xpGained = Math.ceil(xpGained * 1.05);
   
   // Bônus de +200% de XP para membros da Família Caberé (3x XP)
   if (member && member.roles && member.roles.cache) {
@@ -232,6 +233,7 @@ async function grantXpToUser(userId, member, guild, replyFn) {
     const embed = new EmbedBuilder()
       .setColor("#FFD700")
       .setTitle("🎉 SUBIU DE NÍVEL!")
+      .setThumbnail(member?.user?.displayAvatarURL?.({ extension: "png", size: 256 }) || null)
       .setDescription(`Parabéns <@${userId}>! Você avançou do **Nível ${oldLevel}** para o **Nível ${newLevel}**! 🚀`)
       .addFields(
         { name: "🏆 Cargo de Progressão", value: `**${roleData.name}**`, inline: true },
@@ -347,7 +349,7 @@ async function handleXpCommand(message, text = "") {
 }
 
 /**
- * Trata os comandos !rankxp e !topxp
+ * Trata o comando !xprank
  */
 async function handleRankXpCommand(message) {
   const sortedUsers = Object.entries(xpDb)
@@ -370,6 +372,7 @@ async function handleRankXpCommand(message) {
   const embed = new EmbedBuilder()
     .setColor("#FFD700")
     .setTitle("🏆 Hall da Fama — Top 10 XP do Caberé")
+    .setThumbnail(message.author?.displayAvatarURL?.({ extension: "png", size: 256 }) || null)
     .setDescription(lines.join("\n"))
     .setFooter({ text: "Use !xp para consultar seu progresso individual!" })
     .setTimestamp();

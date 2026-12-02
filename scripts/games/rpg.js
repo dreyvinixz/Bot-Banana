@@ -1,8 +1,9 @@
-const { ActionRowBuilder, ButtonBuilder, ButtonStyle, ModalBuilder, TextInputBuilder, TextInputStyle, MessageFlags } = require("discord.js");
+const { ActionRowBuilder, ButtonBuilder, ButtonStyle, ModalBuilder, TextInputBuilder, TextInputStyle, MessageFlags, EmbedBuilder } = require("discord.js");
 const config = require("../core/config");
 const { getCoins, addCoins, removeCoins } = require("../economy/economy");
 const { getGameMultiplier } = require("../economy/boosts");
-const { gerarImagemNoForge } = require("../ai/image");
+const { generateGameImage } = require("../ai/comfyGames");
+const { recordGameVictory } = require("./gameRewards");
 const { traduzirParaIngles } = require("../core/utils");
 const { getPerguntaAleatoria } = require("./quizbank");
 const { getCenarioAleatorio } = require("./improvisobank");
@@ -16,12 +17,35 @@ const improvisoConfig = config.static.games.improviso;
 const THEMES = triviaData.themes || {};
 const DIFFICULTIES = triviaData.difficulties || {};
 
-async function handleAventuraCommandMenu(interaction, ownerId) {
+async function handleAventuraCommandMenu(interaction, ownerId, mode = null) {
   const channelId = interaction.channelId;
   const uid = ownerId || interaction.user.id;
 
   if (activeAventuras.has(channelId)) {
     return interaction.reply({ content: "❌ Já existe uma aventura acontecendo neste canal! Termine a atual primeiro.", flags: MessageFlags.Ephemeral });
+  }
+
+  if (mode === "improviso" || mode === "trivia") {
+    const isImproviso = mode === "improviso";
+    const rowRounds = new ActionRowBuilder().addComponents(...[1, 3, 5].map((rounds) =>
+      new ButtonBuilder()
+        .setCustomId(`${isImproviso ? "rpg_rounds" : "rpg_enigma_rounds"}_${rounds}_${uid}`)
+        .setLabel(`${rounds} Rodada${rounds > 1 ? "s" : ""}`)
+        .setStyle(rounds === 1 ? ButtonStyle.Secondary : rounds === 3 ? ButtonStyle.Primary : ButtonStyle.Danger)
+    ));
+    const content = isImproviso
+      ? "🎭 **Improviso**\nA IA cria o cenário e VOCÊS escrevem as ações. As melhores respostas ganham pontos!\n\nQuantas rodadas vamos jogar?"
+      : "🧠 **Show do Milhão (Trivia)**\nEscolham um tema e respondam às perguntas para disputar a pontuação.\n\nQuantas rodadas vamos jogar?";
+
+    await interaction.update({ content, embeds: [], components: [rowRounds] });
+    const message = await interaction.fetchReply();
+    activeAventuras.set(channelId, {
+      type: isImproviso ? "rounds" : "enigma_rounds",
+      selectedMode: isImproviso ? "rpg_mode_improviso" : "rpg_mode_enigma",
+      messageId: message.id,
+      ownerId: uid
+    });
+    return;
   }
 
   const row = new ActionRowBuilder()
@@ -262,15 +286,13 @@ async function handleRpgInteraction(interaction) {
 async function iniciarTurnoImproviso(channelId, channel, maxRounds, currentRound, globalScores) {
   activeAventuras.set(channelId, { type: 'generating' });
 
-  // Pega nomes dos jogadores no canal para a zoeira
-  let nomesDisponiveis = [];
+  // Escolhe uma pessoa do servidor e preserva o perfil para exibi-lo no cenário.
+  let vitima = null;
   if (channel.isTextBased() && channel.guild) {
-     const members = Array.from(channel.members.values()).filter(m => !m.user.bot).map(m => m.user.username);
-     if (members.length > 0) {
-        nomesDisponiveis = shuffle(members);
-     }
+     const members = Array.from(channel.members.values()).filter(m => !m.user.bot);
+     if (members.length > 0) vitima = shuffle(members)[0];
   }
-  const nomeVitima = nomesDisponiveis.length > 0 ? nomesDisponiveis[0] : "Alguém misterioso";
+  const nomeVitima = vitima?.displayName || vitima?.user?.globalName || vitima?.user?.username || "Alguém misterioso";
 
   try {
     const msg = await channel.send(`📜 (Rodada ${currentRound}/${maxRounds}) Abrindo um novo Universo...`);
@@ -278,15 +300,15 @@ async function iniciarTurnoImproviso(channelId, channel, maxRounds, currentRound
     // Usa o banco de cenários pré-configurado (sem depender de LLM)
     const { cenario, img: promptImg } = getCenarioAleatorio(channelId, nomeVitima);
 
-    // Tenta gerar a imagem no Forge (opcional, jogo continua se falhar)
+    // A imagem é opcional; a rodada continua caso o gerador esteja indisponível.
     let attachment = null;
     try {
-      attachment = await gerarImagemNoForge(promptImg + ", funny cartoon style, vibrant colors, no text", false);
+      attachment = await generateGameImage(promptImg + ", funny cartoon style, vibrant colors, no text");
     } catch (imgErr) {
-      console.log("⚠️ Forge offline no Improviso, prosseguindo sem imagem.", imgErr.message);
+      console.log("⚠️ Gerador indisponível no Improviso; seguindo sem imagem.", imgErr.message);
     }
 
-    const endTimeWrite = Math.floor(Date.now() / 1000) + (improvisoConfig.writeSeconds || 45);
+    const writeSeconds = improvisoConfig.writeSeconds || 45;
 
     const rowWrite = new ActionRowBuilder().addComponents(
       new ButtonBuilder().setCustomId('rpg_imp_write').setLabel('📝 Escrever Resposta Secreta').setStyle(ButtonStyle.Success)
@@ -294,11 +316,21 @@ async function iniciarTurnoImproviso(channelId, channel, maxRounds, currentRound
 
     await msg.delete().catch(() => null);
 
-    const sendPayload = {
-      content: `🌌 **IMPROVISO - RODADA ${currentRound}** 🌌\n\n${cenario}\n\n⏳ **TEMPO PARA ESCREVER:** <t:${endTimeWrite}:R>\nClique no botão abaixo para digitar sua ação anonimamente!`,
-      components: [rowWrite]
-    };
-    if (attachment) sendPayload.files = [attachment];
+    const roundEmbed = new EmbedBuilder()
+      .setColor("#8B5CF6")
+      .setTitle(`🌌 Improviso · Rodada ${currentRound}/${maxRounds}`)
+      .setDescription(`${cenario}\n\n⏳ **Tempo para escrever:** ${writeSeconds} segundos.\nClique no botão para enviar sua ação em segredo.`)
+      .setFooter({ text: "As respostas ficam anônimas até a votação terminar." });
+    if (vitima?.user) {
+      roundEmbed.setAuthor({ name: `Pessoa em destaque: ${nomeVitima}` });
+      roundEmbed.setThumbnail(vitima.user.displayAvatarURL({ extension: "png", size: 256 }));
+    }
+
+    const sendPayload = { embeds: [roundEmbed], components: [rowWrite], allowedMentions: { parse: [] } };
+    if (attachment) {
+      sendPayload.files = [attachment];
+      roundEmbed.setImage(`attachment://${attachment.name || "imagem.png"}`);
+    }
 
     const survMsg = await channel.send(sendPayload);
 
@@ -313,9 +345,9 @@ async function iniciarTurnoImproviso(channelId, channel, maxRounds, currentRound
       const stateWrite = activeAventuras.get(channelId);
       if (!stateWrite || stateWrite.type !== 'improviso_writing') return;
 
-      await survMsg.edit({ 
-         content: `🌌 **IMPROVISO - RODADA ${currentRound}** 🌌\n\n${cenario}\n\n🛑 **TEMPO DE ESCRITA ESGOTADO!**`, 
-         components: [] 
+      await survMsg.edit({
+        embeds: [roundEmbed.setDescription(`${cenario}\n\n🛑 **Tempo de escrita encerrado.**`)],
+        components: []
       }).catch(() => null);
 
       if (stateWrite.respostas.size === 0) {
@@ -329,15 +361,19 @@ async function iniciarTurnoImproviso(channelId, channel, maxRounds, currentRound
       const letterToText = {}; // letter -> text
       
       let index = 0;
-      let textLines = "";
       const rowVote = new ActionRowBuilder();
+      const voteEmbed = new EmbedBuilder()
+        .setColor("#5865F2")
+        .setTitle(`🗳️ Votação · Rodada ${currentRound}/${maxRounds}`)
+        .setDescription("Escolha a ação mais criativa. As opções ficam anônimas durante a votação.");
 
       stateWrite.respostas.forEach((text, userId) => {
         if (index >= (improvisoConfig.maxOptions || 5)) return;
         const L = letras[index];
         answerAuthors[L] = userId;
         letterToText[L] = text;
-        textLines += `> 🟢 **OPÇÃO ${L}** \n> *"${text}"*\n\n`;
+        const displayText = text.length > 900 ? `${text.slice(0, 897)}...` : text;
+        voteEmbed.addFields({ name: `🟢 Opção ${L}`, value: `> ${displayText}` });
         
         rowVote.addComponents(
           new ButtonBuilder().setCustomId(`rpg_imp_vote_${L}`).setLabel(`Opção ${L}`).setStyle(ButtonStyle.Primary)
@@ -345,12 +381,10 @@ async function iniciarTurnoImproviso(channelId, channel, maxRounds, currentRound
         index++;
       });
 
-      const endTimeVote = Math.floor(Date.now() / 1000) + (improvisoConfig.voteSeconds || 30);
+      const voteSeconds = improvisoConfig.voteSeconds || 30;
 
-      const voteMsg = await channel.send({
-        content: `🚨 **FIM DO TEMPO! AQUI ESTÃO AS IDEIAS:** 🚨\n\n${textLines}\n⏳ **VOTAÇÃO ENCERRA EM:** <t:${endTimeVote}:R>\n*Vote na melhor ação! Votar em si mesmo é permitido (e até encorajado pela zoeira).*`,
-        components: [rowVote]
-      });
+      voteEmbed.setFooter({ text: `⏳ Você tem ${voteSeconds} segundos para votar. Votar na própria resposta é permitido.` });
+      const voteMsg = await channel.send({ embeds: [voteEmbed], components: [rowVote], allowedMentions: { parse: [] } });
 
       activeAventuras.set(channelId, {
         type: 'improviso_voting',
@@ -364,7 +398,7 @@ async function iniciarTurnoImproviso(channelId, channel, maxRounds, currentRound
         const stateVote = activeAventuras.get(channelId);
         if (!stateVote || stateVote.type !== 'improviso_voting') return;
         
-        await voteMsg.edit({ content: `🛑 **VOTAÇÃO ENCERRADA!**`, components: [] }).catch(() => null);
+        await voteMsg.edit({ components: [] }).catch(() => null);
 
         // Apurar votos
         const count = {};
@@ -399,21 +433,36 @@ async function iniciarTurnoImproviso(channelId, channel, maxRounds, currentRound
            globalScores.set(id, oldScore + 5);
         });
 
-        // Construir string de resultados detalhada
-        let resultados = `⏰ **VOTAÇÃO ENCERRADA!** Aqui estão os autores:\n\n`;
-        Object.keys(stateVote.answerAuthors).forEach(letra => {
-           const autor = stateVote.answerAuthors[letra];
-           const numVotos = count[letra] || 0;
-           const textoId = stateVote.letterToText[letra];
-           resultados += `**Opção ${letra}** (${numVotos} votos) -> <@${autor}>\n*"${textoId}"*\n\n`;
+        const resultadoVencedor = empatados.length > 1
+          ? `Empate entre as opções **${empatados.join(", ")}**! Seus autores recebem **+5 pontos** cada. A opção **${winnerLetter}** foi sorteada para continuar a história.`
+          : `A opção **${winnerLetter}** venceu! <@${winnerId}> ganhou **+5 pontos**.`;
+        const opcoesFields = Object.keys(stateVote.answerAuthors).map((letra) => {
+          const texto = stateVote.letterToText[letra];
+          const textoVisivel = texto.length > 500 ? `${texto.slice(0, 497)}...` : texto;
+          const votos = count[letra] || 0;
+          return {
+            name: `Opção ${letra} · ${votos} ${votos === 1 ? "voto" : "votos"}`,
+            value: `**Autor:** <@${stateVote.answerAuthors[letra]}>\n> ${textoVisivel}`,
+            inline: false
+          };
         });
-
-        if (empatados.length > 1) {
-           const mensoesEmpate = empatados.map(l => `<@${stateVote.answerAuthors[l]}>`).join(" e ");
-           resultados += `🏆 **HOUVE UM EMPATE!** Entre as opções ${empatados.join(", ")}!\n${mensoesEmpate} ganharam +5 pontos!\n*(A opção **${winnerLetter}** foi sorteada para continuar a história)*`;
-        } else {
-           resultados += `🏆 **A IDEIA VENCEDORA** foi a **${winnerLetter}**! <@${winnerId}> ganhou +5 pontos!`;
+        const parcial = Array.from(globalScores.entries())
+          .sort((a, b) => b[1] - a[1])
+          .slice(0, 10)
+          .map(([id, pontos], index) => `${index + 1}. <@${id}> · **${pontos} pts**`)
+          .join("\n");
+        const resultadoEmbed = new EmbedBuilder()
+          .setColor("#8B5CF6")
+          .setTitle(`🎭 Resultado · Rodada ${currentRound}/${maxRounds}`)
+          .setDescription(`🏆 ${resultadoVencedor}`);
+        const resultadoFields = [
+          { name: "🎬 Ação concretizada", value: `> <@${winnerId}>: ${winnerText.length > 850 ? `${winnerText.slice(0, 847)}...` : winnerText}`, inline: false },
+          ...opcoesFields
+        ];
+        if (currentRound < maxRounds) {
+          resultadoFields.splice(1, 0, { name: "📊 Placar parcial", value: parcial || "Ainda sem pontos.", inline: false });
         }
+        resultadoEmbed.addFields(...resultadoFields);
 
         activeAventuras.set(channelId, { type: 'generating' });
 
@@ -430,44 +479,40 @@ async function iniciarTurnoImproviso(channelId, channel, maxRounds, currentRound
            }
         } catch(e) {}
 
-        let resolMsg = `📸 **AÇÃO CONCRETIZADA:**\n"<@${winnerId}>: *${winnerText}*"\n\n`;
-
         if (currentRound < maxRounds) {
-           resolMsg += `👉 Preparando a Rodada ${currentRound + 1}...`;
-           const payload = { content: resultados + "\n\n" + resolMsg };
-           if (gifUrl) payload.content += `\n${gifUrl}`;
-           
-           await channel.send(payload);
+           resultadoEmbed.setFooter({ text: `Próxima rodada: ${currentRound + 1}/${maxRounds}` });
+           if (gifUrl) resultadoEmbed.setImage(gifUrl);
+           await channel.send({ embeds: [resultadoEmbed], allowedMentions: { parse: [] } });
            setTimeout(() => {
              iniciarTurnoImproviso(channelId, channel, maxRounds, currentRound + 1, globalScores);
            }, config.static.app.improviso.nextRoundDelayMs);
         } else {
-           // FIM DE JOGO
-           resolMsg += `🏆 **FIM DO JOGO!**\nO Multiverso (ou a reputação de vocês) está a salvo.\n\n**PLACAR FINAL:**\n`;
-           
            const sorted = Array.from(globalScores.entries()).sort((a, b) => b[1] - a[1]);
+           if (sorted.length) for (const [id, points] of sorted) {
+             if (points === sorted[0][1] && points > 0) recordGameVictory(id, channel.guild);
+           }
            
            // Ajustar prêmios baseados na quantidade de rodadas para não quebrar a economia
            let premios = improvisoConfig.rewardsByRounds?.one || [50, 20, 10];
            if (maxRounds === 3) premios = improvisoConfig.rewardsByRounds?.three || [150, 75, 25];
            if (maxRounds >= 5) premios = improvisoConfig.rewardsByRounds?.fivePlus || [300, 150, 50];
            
-           for (let i = 0; i < sorted.length; i++) {
-              const medal = i === 0 ? "🥇" : i === 1 ? "🥈" : i === 2 ? "🥉" : "🏅";
-              resolMsg += `${medal} <@${sorted[i][0]}> - ${sorted[i][1]} Pontos`;
-              
-              if (i < 3) {
-                 addCoins(sorted[i][0], premios[i]);
-                 resolMsg += ` *(Ganhou ${premios[i]} Nanacoins 🪙!)*\n`;
-              } else {
-                 resolMsg += `\n`;
-              }
-           }
+           const medalhas = ["🥇", "🥈", "🥉"];
+           const placarFinal = sorted.map(([id, pontos], index) => {
+              const premio = index < 3 ? premios[index] : 0;
+              if (premio > 0) addCoins(id, premio);
+              return `${medalhas[index] || "🏅"} <@${id}>\n**${pontos} pontos**${premio > 0 ? ` · **+${premio} Nanacoins** 🪙` : ""}`;
+           });
+           const placarEmbed = new EmbedBuilder()
+              .setColor("#F4B400")
+              .setTitle("🏆 Improviso · Placar final")
+              .setDescription(placarFinal.join("\n\n").slice(0, 4000))
+              .setFooter({ text: "O Multiverso (ou a reputação de vocês) está a salvo." });
            
            activeAventuras.delete(channelId);
-           const payload = { content: resultados + "\n\n" + resolMsg };
-           if (gifUrl) payload.content += `\n${gifUrl}`;
-           await channel.send(payload);
+           resultadoEmbed.setFooter({ text: "Fim de jogo · Confira o placar final abaixo." });
+           if (gifUrl) resultadoEmbed.setImage(gifUrl);
+           await channel.send({ embeds: [resultadoEmbed, placarEmbed], allowedMentions: { parse: [] } });
         }
 
       }, (improvisoConfig.voteSeconds || 30) * 1000);
@@ -511,7 +556,7 @@ async function iniciarModoEnigma(channelId, channel, themeObj, diffObj, themeKey
     try {
       const fullPrompt = `${promptImg}, high quality, sharp detail, vibrant colors, professional photography, masterpiece, no text, no watermark`;
       const antiPortraitNegative = "woman, girl, man, boy, face, portrait, person, human face, selfie, headshot, asian, korean, japanese, close-up face";
-      attachment = await gerarImagemNoForge(fullPrompt, false, antiPortraitNegative);
+      attachment = await generateGameImage(fullPrompt, { negative: antiPortraitNegative });
     } catch (imgErr) {
       console.error("Erro ao gerar imagem do Show do Milhão:", imgErr);
       attachment = null;
@@ -584,6 +629,7 @@ async function iniciarModoEnigma(channelId, channel, themeObj, diffObj, themeKey
           const mult = getGameMultiplier(userId);
           const reward = diffObj.win * mult;
           addCoins(userId, reward);
+          recordGameVictory(userId, channel.guild);
           const nameTag = mult > 1 ? `<@${userId}> *(x${mult} Boost = ${reward} 🪙)*` : `<@${userId}>`;
           vencedoresArray.push(nameTag);
         } else {

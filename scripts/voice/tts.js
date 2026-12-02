@@ -35,10 +35,14 @@ async function generateWithEdgeTts(text, filePath) {
 
   try {
     await tts.setMetadata(config.EDGE_TTS_VOICE, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3);
-    const { audioFilePath } = await tts.toFile(tempDir, escapeXml(text));
+    const prosody = {};
+    if (config.EDGE_TTS_PITCH) prosody.pitch = config.EDGE_TTS_PITCH;
+    if (config.EDGE_TTS_RATE) prosody.rate = config.EDGE_TTS_RATE;
+    const { audioFilePath } = await tts.toFile(tempDir, escapeXml(text), prosody);
     await fs.promises.copyFile(audioFilePath, filePath);
     return "Microsoft Edge TTS";
   } finally {
+    tts.close();
     await fs.promises.rm(tempDir, { recursive: true, force: true });
   }
 }

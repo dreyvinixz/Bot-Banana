@@ -4,6 +4,7 @@ const { AttachmentBuilder } = require("discord.js");
 const config = require("../core/config");
 const { assertForgeReady } = require("../core/services");
 const { limparResposta, perguntarMensagensIa } = require("./question");
+const { generateGameImage } = require("./comfyGames");
 
 function limparIdeiaImagem(texto) {
   return texto
@@ -144,15 +145,15 @@ async function handleImageCommand(message, { prompt, isAnime, cmd }) {
     console.log(`🖼️ Prompt melhorado: ${promptEmIngles}`);
     
     const startTime = Date.now();
-    const attachment = await gerarImagemNoForge(promptEmIngles, isAnime);
+    const attachment = await generateGameImage(promptEmIngles, { model: 'flux' });
     const latency = Date.now() - startTime;
-    console.log(`⏱️ [Imagem/Forge] Latência: ${latency}ms para o prompt "${prompt}"`);
+    console.log(`⏱️ [Imagem/FLUX] Latência: ${latency}ms`);
 
     await message.reply({ content: `✨ Imagem gerada em ${latency / 1000}s: \`${prompt}\``, files: [attachment] });
     await m.delete().catch(() => null);
   } catch (err) {
     console.error("Erro ao gerar imagem:", err);
-    m.edit(`❌ Erro só na imagem: ${err.message}. Abra o Forge com \`stable-diffusion-webui-forge\\webui-user.bat\`.`);
+    m.edit(`❌ Não consegui gerar a imagem agora: ${err.message}.`);
   }
 }
 

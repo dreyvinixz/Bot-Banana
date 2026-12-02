@@ -105,13 +105,14 @@ async function recordSuccessfulSteal(userId, member) {
 }
 
 // 3. Campeão da Bagaça (30+ vitórias em games)
-async function recordGameWin(userId, member) {
+async function recordGameWin(userId, member, guild = null) {
   const stats = getUserStats(userId);
   stats.gameWins = (stats.gameWins || 0) + 1;
   salvarStats();
 
-  if (stats.gameWins >= 30 && member) {
-    await checkAndGrantRole(member, "Campeão da Bagaça", "🏆");
+  if (stats.gameWins >= 30) {
+    if (!member && guild?.members?.fetch) member = await guild.members.fetch(userId).catch(() => null);
+    if (member) await checkAndGrantRole(member, "Campeão da Bagaça", "🏆");
   }
 }
 

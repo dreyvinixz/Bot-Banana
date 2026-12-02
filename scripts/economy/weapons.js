@@ -203,7 +203,7 @@ async function handleInventoryCommand(message) {
   const { ActionRowBuilder, StringSelectMenuBuilder, ButtonBuilder, ButtonStyle } = require("discord.js");
 
   const forgeRow = new ActionRowBuilder().addComponents(
-    new ButtonBuilder().setCustomId(`open_forge_menu`).setLabel("⚒️ Forja / Reparo").setStyle(ButtonStyle.Primary)
+    new ButtonBuilder().setCustomId(`open_forge_menu`).setLabel("Abrir Forja").setEmoji("⚒️").setStyle(ButtonStyle.Primary)
   );
   components.push(forgeRow);
 
@@ -226,13 +226,14 @@ async function handleInventoryCommand(message) {
 
   const embed = new EmbedBuilder()
     .setColor("#22C55E")
-    .setTitle(`🎒 Inventário de ${viewer.username}`)
-    .setDescription("Aqui estão todos os seus pertences! Use o menu abaixo para equipar uma arma ou vá na `!bolsa` para vender.")
+    .setTitle(`🎒 Arsenal de ${viewer.username}`)
+    .setThumbnail(viewer.displayAvatarURL?.({ extension: "png", size: 256 }) || null)
+    .setDescription("Seu equipamento e seus recursos em um só lugar. Equipe uma arma abaixo ou anuncie itens na `!bolsa`.")
     .addFields(
-      { name: "🧰 Itens & Consumíveis", value: itemLines.join("\n") || "> *Mochila vazia...*", inline: false },
-      { name: "⚔️ Arsenal de Armas", value: weaponLines.slice(0, 15).join("\n") || "> *Você não tem armas.*", inline: false }
+      { name: `🧰 Itens · ${itemLines.length}`, value: itemLines.join("\n") || "> *Nenhum item guardado.*", inline: false },
+      { name: `⚔️ Armas · ${weaponLines.length}`, value: weaponLines.slice(0, 15).join("\n") || "> *Nenhuma arma no arsenal.*", inline: false }
     )
-    .setFooter({ text: weaponLines.length > 15 ? "Mostrando apenas as 15 primeiras armas..." : "Guarde seus itens com segurança!" });
+    .setFooter({ text: weaponLines.length > 15 ? "Mostrando as 15 primeiras armas · Use o menu para equipar." : "Use Abrir Forja para reparar, fortalecer ou criar armas." });
 
   const payload = { embeds: [embed], components, content: "" };
   if (message.update) return message.update(payload);

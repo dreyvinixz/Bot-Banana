@@ -1,5 +1,5 @@
 const { EmbedBuilder } = require("discord.js");
-const { buildHelpEmbed, buildNewEmbed } = require("./messageEmbeds");
+const { buildHelpEmbed, buildNewsEmbed } = require("./messageEmbeds");
 const { isCommand, getCommandText } = require("../core/utils");
 const { handleVoiceCommand } = require("../voice/voice");
 const { handleImageCommand } = require("../ai/image");
@@ -19,7 +19,6 @@ const {
 } = require("../games/duel");
 const { handleBoostCommand } = require("../economy/boosts");
 const { handleMarketCommand } = require("../economy/market");
-const { handleRaidCommand } = require("../economy/raids");
 const { handleInventoryCommand, handleEquipWeaponCommand } = require("../economy/weapons");
 const { checkAndSendTip } = require("../features/tips");
 const { handleReelsCommand } = require("../features/reels");
@@ -75,6 +74,8 @@ async function handleClearCommand(message, text) {
 async function handleMessage(message) {
   if (message.author.bot || !message.guild) return;
 
+  await require("../features/welcome").handleFirstMessageOnboarding(message);
+
   if (message.channel.name?.includes("perguntas") && await handleFaqMessage(message)) return;
 
   coletarGifs(message);
@@ -89,25 +90,27 @@ async function handleMessage(message) {
   }
   if (checkForcaGuess(message)) return;
   if (isCommand(message, ["!xp", "!nivel", "!level"])) return handleXpCommand(message, getCommandText(message, ["!xp", "!nivel", "!level"]));
-  if (isCommand(message, ["!rankxp", "!topxp", "!xprank"])) return handleRankXpCommand(message);
+  if (isCommand(message, ["!xprank"])) return handleRankXpCommand(message);
   if (isCommand(message, ["!boasvindas", "!welcome", "!simularboasvindas"])) return handleWelcomeTestCommand(message);
-  if (isCommand(message, ["!menu", "!hub", "!painel", "!menuprincipal"])) return handleMenuCommand(message);
+  if (isCommand(message, ["!começar", "!comecar", "!inicio"])) return require("../features/welcome").handleOnboardingCommand(message);
+  if (isCommand(message, ["!menu"])) return handleMenuCommand(message);
+  if (isCommand(message, ["!classes"])) return require("../features/classes").handleClassesCommand(message);
+  if (isCommand(message, ["!perfil"])) return require("../features/profile").handleProfileCommand(message, message.mentions?.users?.first() || message.author);
   if (isCommand(message, ["!help"])) return message.reply({ embeds: [buildHelpEmbed()], allowedMentions: { repliedUser: false, parse: [] } });
-  if (isCommand(message, ["!new"])) return message.reply({ embeds: [buildNewEmbed()], allowedMentions: { repliedUser: false, parse: [] } });
+  if (isCommand(message, ["!news"])) return message.reply({ embeds: [buildNewsEmbed()], allowedMentions: { repliedUser: false, parse: [] } });
   if (isCommand(message, ["!f"])) return handleVoiceCommand(message, getCommandText(message, ["!f"]));
   if (isCommand(message, ["!clear"])) return handleClearCommand(message, getCommandText(message, ["!clear"]));
   if (isCommand(message, ["!reels", "!reel"])) return handleReelsCommand(message);
   if (isCommand(message, ["!games"])) return require("../games/menu").handleGamesCommand(message);
   if (isCommand(message, ["!roubar"])) return handleRoubarCommand(message, getCommandText(message, ["!roubar"]));
-  if (isCommand(message, ["!doar", "!pagar", "!pay", "!transferir", "!pix", "!dar"])) {
-    return handleDoarCommand(message, getCommandText(message, ["!doar", "!pagar", "!pay", "!transferir", "!pix", "!dar"]));
+  if (isCommand(message, ["!doar"])) {
+    return handleDoarCommand(message, getCommandText(message, ["!doar"]));
   }
-  if (isCommand(message, ["!trade", "!troca", "!trocar", "!bolsa"])) return handleMarketCommand(message);
+  if (isCommand(message, ["!bolsa"])) return handleMarketCommand(message);
   if (isCommand(message, ["!timeout"])) return handleTimeoutCommand(message);
-  if (isCommand(message, ["!fianca", "!fiança", "!suborno"])) return handleFiancaCommand(message);
+  if (isCommand(message, ["!fianca"])) return handleFiancaCommand(message);
   if (isCommand(message, ["!parrudo"])) return handleParrudoCommand(message, getCommandText(message, ["!parrudo"]));
-  if (isCommand(message, ["!loja", "!boost", "!boosts"])) return handleBoostCommand(message);
-  if (isCommand(message, ["!raid"])) return handleRaidCommand(message, getCommandText(message, ["!raid"]));
+  if (isCommand(message, ["!loja"])) return handleBoostCommand(message);
   if (isCommand(message, ["!inventario", "!inv"])) return handleInventoryCommand(message);
   if (isCommand(message, ["!armas"])) return require("../economy/forge").handleCraftWeaponsCommand(message);
   if (isCommand(message, ["!equipar"])) return handleEquipWeaponCommand(message, getCommandText(message, ["!equipar"]));
@@ -116,7 +119,7 @@ async function handleMessage(message) {
   if (isCommand(message, ["!fliperama", "!lootbox"])) return require("../economy/fliperama").handleFliperamaCommand(message);
   if (await handleAdminCommand(message)) return;
 
-  if (isCommand(message, ["!saldo", "!nanacoins", "!atm", "!dinheiro"])) {
+  if (isCommand(message, ["!saldo"])) {
     const coins = getCoins(message.author.id);
     const topPlayers = getTopPlayers(100);
     const rank = topPlayers.findIndex((player) => player.id === message.author.id) + 1;
@@ -138,12 +141,14 @@ async function handleMessage(message) {
     if (topPlayers.length === 0) return message.reply("Ninguém tem dinheiro ainda. Abram `!games` e joguem alguma coisa!");
 
     const rankLines = [];
+    let leaderAvatar = null;
     for (let index = 0; index < topPlayers.length; index += 1) {
       const player = topPlayers[index];
       let username = "Desconhecido";
       try {
         const user = message.client.users.cache.get(player.id) || await message.client.users.fetch(player.id);
         username = user?.username || player.id;
+        if (index === 0) leaderAvatar = user?.displayAvatarURL?.({ extension: "png", size: 256 }) || null;
       } catch (error) {
         username = `User-${player.id.slice(-4)}`;
       }
@@ -157,6 +162,7 @@ async function handleMessage(message) {
       .setTitle("🏆 RANKING GLOBAL - TOP 10 MAIS RICOS")
       .setDescription(rankLines.join("\n"))
       .setFooter({ text: "A corrida pelo dinheiro virtual está insana!" });
+    if (leaderAvatar) embed.setThumbnail(leaderAvatar);
     return message.reply({ embeds: [embed] });
   }
 

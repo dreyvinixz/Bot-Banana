@@ -6,6 +6,14 @@ const config = require("../core/config");
 const { generateSpeech } = require("./tts");
 
 const voiceSessions = new Map();
+const deletionWarnings = new Map();
+
+async function sendTemporary(channel, content) {
+  const sent = await channel.send(content);
+  const timer = setTimeout(() => sent.delete().catch(() => null), config.TEMP_ERROR_DELETE_MS);
+  timer.unref?.();
+  return sent;
+}
 
 function scheduleVoiceLeave(guildId) {
   const session = voiceSessions.get(guildId);
@@ -67,15 +75,21 @@ function markVoiceInUse(message) {
 }
 
 async function handleVoiceCommand(message, texto) {
-  if (!texto) {
+  try {
     await message.delete();
-    return message.channel.send("Digite algo para eu falar: `!voz Olá mundo`").then((msg) => {
-      setTimeout(() => msg.delete(), config.TEMP_ERROR_DELETE_MS);
-    });
+  } catch (err) {
+    console.warn('Não foi possível apagar o comando de voz:', err.code || err.message);
+    if (err.code === 50013 && Date.now() - (deletionWarnings.get(message.channel.id) || 0) > 300000) {
+      deletionWarnings.set(message.channel.id, Date.now());
+      await sendTemporary(message.channel, '⚠️ Preciso da permissão **Gerenciar mensagens** neste canal para apagar comandos `!f`.').catch(() => null);
+    }
+  }
+  if (!texto) {
+    return sendTemporary(message.channel, "Digite algo para eu falar: `!f Olá mundo`");
   }
 
-  if (!message.member.voice.channel) {
-    return message.reply("❌ Você precisa estar em um canal de voz!");
+  if (!message.member?.voice?.channel) {
+    return sendTemporary(message.channel, "❌ Você precisa estar em um canal de voz!");
   }
 
   markVoiceInUse(message);
@@ -84,7 +98,6 @@ async function handleVoiceCommand(message, texto) {
   try {
     tempDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), "bottts-voice-"));
     const filePath = path.join(tempDir, "voz.mp3");
-    await message.delete().catch(() => null);
     const provider = await generateSpeech(texto, filePath);
 
     console.log(`▶️  Reproduzindo áudio no canal de voz (${provider})...`);
@@ -101,9 +114,7 @@ async function handleVoiceCommand(message, texto) {
     if (tempDir) {
       await fs.promises.rm(tempDir, { recursive: true, force: true }).catch(() => null);
     }
-    message.channel.send(`⚠️ Erro só na voz: ${err.message}`).then((msg) => {
-      setTimeout(() => msg.delete(), config.TEMP_ERROR_DELETE_MS);
-    });
+    await sendTemporary(message.channel, `⚠️ Erro só na voz: ${err.message}`).catch(() => null);
   }
 }
 

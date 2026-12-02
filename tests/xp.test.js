@@ -89,6 +89,21 @@ test("grantXpToUser envia menção em content ao subir de nível para notificar 
   assert.ok(sentPayload, "Mensagem de level up deveria ter sido enviada");
   assert.equal(sentPayload.content, "<@user_levelup>");
   assert.ok(sentPayload.embeds && sentPayload.embeds.length > 0);
+  assert.equal(sentPayload.embeds[0].data.thumbnail, undefined);
+});
+
+test("grantXpToUser usa o avatar atual no card ao subir de nível", async () => {
+  __setXpDbForTests({
+    user_avatar: { xp: 95, level: 1, lastXpTimestamp: 0, messagesCount: 5 }
+  });
+  let sentPayload;
+  const avatarUrl = "https://cdn.discordapp.com/avatars/user_avatar/current.png";
+  const member = { user: { displayAvatarURL: () => avatarUrl } };
+  const guild = { channels: { cache: { get: () => ({ send: async (payload) => { sentPayload = payload; } }), find: () => null } } };
+
+  await grantXpToUser("user_avatar", member, guild);
+
+  assert.equal(sentPayload.embeds[0].data.thumbnail.url, avatarUrl);
 });
 
 test("syncUserRoles atribui cargo correto por ID e por Nome fallback (ex: Nível 10 - Sentou na Resenha)", async () => {

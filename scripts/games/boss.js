@@ -1,7 +1,7 @@
-const { ActionRowBuilder, ButtonBuilder, ButtonStyle, AttachmentBuilder, MessageFlags } = require("discord.js");
+const { ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags } = require("discord.js");
 const config = require("../core/config");
 const { addCoins } = require("../economy/economy");
-const { assertForgeReady } = require("../core/services");
+const { generateGameImage } = require("../ai/comfyGames");
 const { styleFromName } = require("../core/ui");
 const { getEquippedWeapon, consumeWeaponDurability, computeBossWeaponDamage, formatWeaponLabel } = require("../economy/weapons");
 const {
@@ -61,36 +61,12 @@ function renderBossContent(boss) {
 
 async function createBossImage(typeConfig) {
   try {
-    await assertForgeReady();
-    
     const promptConfig = typeConfig.prompt;
     const finalPrompt = Array.isArray(promptConfig) 
       ? promptConfig[Math.floor(Math.random() * promptConfig.length)] 
       : promptConfig;
 
-    const payload = {
-      prompt: finalPrompt,
-      negative_prompt: config.FORGE_REALISTIC_NEGATIVE_PROMPT + ", people, text, watermark",
-      steps: 20,
-      cfg_scale: 7.5,
-      width: 512,
-      height: 512,
-      override_settings: {
-        sd_model_checkpoint: config.FORGE_REALISTIC_MODEL
-      },
-      sampler_name: config.FORGE_SAMPLER,
-      batch_size: 1
-    };
-
-    const response = await fetch(`${config.FORGE_HOST}/sdapi/v1/txt2img`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload)
-    });
-
-    if (!response.ok) return null;
-    const data = await response.json();
-    return new AttachmentBuilder(Buffer.from(data.images[0], "base64"), { name: `${typeConfig.id}_boss.png` });
+    return await generateGameImage(finalPrompt, { negative: config.FORGE_REALISTIC_NEGATIVE_PROMPT + ", people, text, watermark", name: `${typeConfig.id}_boss.png` });
   } catch (err) {
     console.error("Erro ao gerar imagem do boss:", err);
     return null;
@@ -232,7 +208,9 @@ async function finishBoss(interaction, boss) {
 
   let text = `🏆 **${boss.name.toUpperCase()} DERROTADO!** 🏆\nO premio de **${boss.prize} Nanacoins** foi dividido:\n\n`;
   for (const prize of prizes) {
-    addCoins(prize.userId, prize.prize);
+    const classBonus = require("../features/classes").getClass(prize.userId) === "mercador" ? 1.10 : 1;
+    const paidPrize = Math.floor(prize.prize * classBonus);
+    addCoins(prize.userId, paidPrize);
     
     let dropText = "";
     if (drops) {
@@ -259,7 +237,7 @@ async function finishBoss(interaction, boss) {
       }
     }
 
-    text += `#${prize.rank} <@${prize.userId}>: ${prize.damage} dano, ganhou **${prize.prize} 🪙**${dropText}\n`;
+    text += `#${prize.rank} <@${prize.userId}>: ${prize.damage} dano, ganhou **${paidPrize} 🪙**${classBonus > 1 ? " *(bônus de Mercador)*" : ""}${dropText}\n`;
   }
 
   if (prizes.length === 0) text += "Ninguem atingiu dano minimo para receber premio.";
@@ -310,6 +288,8 @@ async function handleBossInteraction(interaction) {
   const phase = getBossPhase(boss.hp, boss.maxHp);
   const equippedWeapon = getEquippedWeapon(userId);
   const weaponResult = computeBossWeaponDamage(equippedWeapon, phase, action);
+  const classId = require("../features/classes").getClass(userId);
+  if (classId === "ferreiro") weaponResult.damage = Math.floor(weaponResult.damage * 1.10);
   
   const { getActiveBuff } = require("../economy/activeEffects");
   const buff = getActiveBuff(userId, "boss");
@@ -327,6 +307,9 @@ async function handleBossInteraction(interaction) {
     charge: charge * ultimateBuff,
     weaponDamage: weaponResult.damage
   });
+  const classDamageMultiplier = classId === "guerreiro" ? 1.10
+    : ["ladino", "mercador", "aventureiro"].includes(classId) ? 1.05 : 1;
+  attack.damage = Math.floor(attack.damage * classDamageMultiplier);
 
   if (ultimateBuff > 1) {
     boss.defenders.delete(userId); // Consume buff

@@ -79,10 +79,11 @@ function getStealChanceExtra(userId) {
   return getBoostStealExtra(userId);
 }
 
-function computeStealChance({ boostChance = 0, isSuperAdmin = false } = {}) {
+function computeStealChance({ userId, boostChance = 0, isSuperAdmin = false } = {}) {
   const base = config.static.app.duel.baseStealChance;
   const adminBonus = isSuperAdmin ? config.static.app.duel.superAdminStealBonus : 0;
-  return base + boostChance + adminBonus;
+  const classBonus = require("../features/classes").getClass(userId) === "ladino" ? 0.05 : 0;
+  return Math.min(0.95, base + boostChance + adminBonus + classBonus);
 }
 
 function rollStealPercent(hasPeCabra = false) {
@@ -152,14 +153,15 @@ async function handleRoubarCommand(message) {
   }
 
   const boostChance = getStealChanceExtra(userId);
-  const successChance = computeStealChance({ boostChance, isSuperAdmin: isSuperAdmin(userId) });
+  const successChance = computeStealChance({ userId, boostChance, isSuperAdmin: isSuperAdmin(userId) });
   const success = Math.random() < successChance;
 
   const { hasPeCabra, hasEscudoEspinhos } = require("../economy/boosts");
 
   if (success) {
     const percent = rollStealPercent(hasPeCabra(userId));
-    const stolen = Math.floor(targetCoins * percent);
+    let stolen = Math.floor(targetCoins * percent);
+    if (require("../features/classes").getClass(userId) === "guerreiro") stolen = Math.floor(stolen * 1.05);
 
     removeCoins(targetUser.id, stolen);
     addCoins(userId, stolen);

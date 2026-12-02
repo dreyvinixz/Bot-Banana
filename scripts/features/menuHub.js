@@ -5,16 +5,17 @@ const { getUserXpStats, createProgressBar } = require("./xp");
 function buildMenuEmbed(user) {
   return new EmbedBuilder()
     .setColor("#FFD700")
-    .setTitle("🍌 CENTRAL DO BOT BANANA 🍌")
-    .setDescription(`Olá **${user.username}**! Use o menu abaixo ou os botões de atalho para navegar rapidamente pelas funções do servidor!`)
+    .setTitle("🍌 Menu Banana")
+    .setDescription(`Olá, **${user.username}**! Escolha uma opção abaixo.`)
     .addFields(
-      { name: "🎮 Mini-Games & Cassino", value: "Acesse `!games` para Jogos da Forca, Trivia/RPG, Duelos e Lootboxes!", inline: false },
-      { name: "🏪 Loja, Parrudo & Bolsa", value: "Compre boosts, Proteção Parrudo e itens na `!loja` ou negocie na `!bolsa`!", inline: false },
-      { name: "⚔️ Crimes & Ações Rápidas", value: "Use `!roubar`, `!parrudo`, `!timeout`, `!fianca` ou testar a sorte em `!beijarmuro`!", inline: false },
-      { name: "📈 Progressão & Economia", value: "Resgate seu `!daily`, veja seu `!saldo`, confira seu card no `!xp` e o `!rank`!", inline: false },
-      { name: "🎬 Mídia & IA", value: "Abra o painel de vídeos em `!reels` ou gere artes com `!img` / `!anime`!", inline: false }
+      { name: "🎮 Jogar", value: "Games e desafios", inline: true },
+      { name: "🏪 Loja", value: "Itens e melhorias", inline: true },
+      { name: "🎒 Inventário", value: "Itens e armas", inline: true },
+      { name: "📈 Bolsa", value: "Comprar e vender", inline: true },
+      { name: "💳 Saldo", value: "Suas Nanacoins", inline: true },
+      { name: "⚡ Nível", value: "XP e progresso", inline: true }
     )
-    .setFooter({ text: "Dica: Você também pode usar qualquer comando direto no chat!" });
+    .setFooter({ text: "Use os botões ou escolha uma seção no menu." });
 }
 
 function buildMenuComponents(ownerId) {
@@ -29,17 +30,17 @@ function buildMenuComponents(ownerId) {
   const rowSelect = new ActionRowBuilder().addComponents(
     new StringSelectMenuBuilder()
       .setCustomId(`menu_select_${ownerId}`)
-      .setPlaceholder("Navegar por categoria...")
+      .setPlaceholder("Abrir uma seção...")
       .addOptions([
-        { label: "🏠 Início / Menu Principal", value: "home", description: "Voltar para a tela inicial do Menu Central", emoji: "🏠" },
-        { label: "🎮 Central de Jogos", value: "games", description: "Hub de Jogos: Forca, Trivia, Duelo e Lootboxes", emoji: "🎮" },
-        { label: "🏪 Loja Oficial & Proteção Parrudo", value: "loja", description: "Compre Proteção Parrudo, boosts e consumíveis", emoji: "🏪" },
-        { label: "🎒 Inventário & Forja", value: "inv", description: "Seus itens, armas e criação de equipamentos", emoji: "🎒" },
-        { label: "📈 Bolsa de Valores", value: "bolsa", description: "Mercado livre de compra e venda de itens", emoji: "📈" },
-        { label: "💳 Extrato Bancário", value: "saldo", description: "Verifique suas Nanacoins e ranking", emoji: "💳" },
-        { label: "⚡ Cartão de Nível & XP", value: "xp", description: "Veja seu progresso de nível e cargos", emoji: "⚡" },
-        { label: "🎬 Painel de Reels", value: "reels", description: "Gerenciar e assistir Reels do Instagram", emoji: "🎬" },
-        { label: "📜 Lista Completa de Comandos", value: "help", description: "Ver todos os comandos do servidor", emoji: "📜" }
+        { label: "Início", value: "home", description: "Voltar ao menu", emoji: "🏠" },
+        { label: "Jogos", value: "games", description: "Abrir os jogos", emoji: "🎮" },
+        { label: "Loja", value: "loja", description: "Itens e melhorias", emoji: "🏪" },
+        { label: "Inventário e Forja", value: "inv", description: "Ver itens e armas", emoji: "🎒" },
+        { label: "Bolsa", value: "bolsa", description: "Comprar e vender itens", emoji: "📈" },
+        { label: "Saldo", value: "saldo", description: "Ver suas Nanacoins", emoji: "💳" },
+        { label: "Nível e XP", value: "xp", description: "Ver seu progresso", emoji: "⚡" },
+        { label: "Reels", value: "reels", description: "Abrir o painel de reels", emoji: "🎬" },
+        { label: "Comandos", value: "help", description: "Ver todos os comandos", emoji: "📜" }
       ])
   );
 
